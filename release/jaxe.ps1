@@ -147,6 +147,40 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
         $e.JAXE_CARD_WINDOWS_MB = 0
         $e.JAXE_WINDOWS_BAR_MB = 0
         $e.JAXE_CARD_BUFFERS_MIN_KB = 512; $e.JAXE_CARD_BUFFERS_MB = 512
+        # Do not permanently discard large mips on an 8 GB card. The engine's
+        # dynamic cap only skips them once live VRAM pressure reaches 95/98%.
+        # Keep the DXGI-derived 8 GB texture retention watermark (68%), rather
+        # than the generic Low tier's 40% which churns the streamed working set.
+        $e.Remove('JAXE_TEXTURE_MAX')
+        $e.Remove('JAXE_TEXTURE_KEEP_PERCENT')
+        # Keep the conventional fully-backed texture path on RX 7600 for now.
+        # The on-demand tiled-mip path can leave whole surfaces black if a held
+        # level is not allocated/uploaded correctly. Prefer complete textures
+        # until this path has a dedicated regression test on RDNA3.
+        $e.JAXE_LEVELS_ON_DEMAND = 0
+        # A non-blocking refresh must never upload an empty first-fill staging
+        # buffer while the title remaps memory. texture.rs rejects incomplete
+        # reads when this is enabled.
+        $e.JAXE_TEXTURE_FILL = 1
+        # The title's six patched descriptor stores do not cover every writer:
+        # the RX 7600 play log still found ~250 new view records per frame on
+        # pages the hooks missed. Ask the write-watch every frame and inspect
+        # enough dirty pages to keep up with the observed ~36 pages/frame,
+        # rather than waiting 8 frames and scanning only 16 pages each frame.
+        # This keeps the fast slot marks, but makes the write-watch authoritative
+        # before a stale view can leave a sampled surface black.
+        $e.JAXE_PORT_DESCRIPTORS_EVERY = 1
+        $e.JAXE_PORT_DESCRIPTORS_CHECK = 64
+        # The title can populate placed texture memory after its first view was
+        # uploaded, with no descriptor write. Check that memory over ~62 frames
+        # instead of the default ~576, so streamed surfaces do not stay black
+        # until a later revisit. Each look is still time-budgeted by the pass.
+        $e.JAXE_HEAP_RECHECK_FAST = 1
+        # The ambient stand-in fills indirect light when the title's RT probes
+        # have no rays. Use its full estimate indoors, while clamping volumetric
+        # air scattering more tightly to reduce the bright dusty/veiled shafts.
+        $e.JAXE_AMBIENT = 1.0
+        $e.JAXE_AMBIENT_AIR = 0.5
     }
 
     # RAM: every PC gets the lean pools. The game's own memory is backed by a file on the SSD only on
@@ -261,7 +295,13 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
     # Performance mode: less memory (RAM, VRAM, shared GPU memory) and steadier frames for some picture:
     # smaller textures, native output instead of FSR to 4K, tight pools.
     if ($s.Performance -eq 'On') {
-        $e.JAXE_TEXTURE_MAX = 512; $e.JAXE_FSR_4K = '0'
+        if ($hw.Gpu -match 'RX\s*7600' -and $hw.VramGB -le 8) {
+            # RX 7600 uses the live-budget texture cap above, not a permanent 512px cap.
+            $e.Remove('JAXE_TEXTURE_MAX')
+        } else {
+            $e.JAXE_TEXTURE_MAX = 512
+        }
+        $e.JAXE_FSR_4K = '0'
         $e.JAXE_STAGING_MAX_MB = 96
         $e.JAXE_READ_KEEP_MB = 8
         # On Series X the PC upscaler only runs as FSR to 4K, so with it off there is no FSR and no frame gen.

@@ -765,6 +765,13 @@ fn once() -> bool {
     *ON.get_or_init(|| std::env::var_os("JAXE_TEXTURE_ONCE").is_none_or(|v| v != "0"))
 }
 
+/// A kernel read must contain every page that was mapped when the upload
+/// was requested and every page still mapped at refresh time. A zero-byte
+/// read is never a valid texture, even if the mapping is momentarily empty.
+fn unlocked_read_complete(got: u64, mapped: u64, expected: u64) -> bool {
+    got != 0 && got >= mapped.max(expected)
+}
+
 /// A 128-bit digest of `bytes`, to tell a texture's memory changed: four
 /// lanes of folded multiplications over 64 bytes at a time. (Not a
 /// cryptographic one, which took 0.27 ms a megabyte, four times the detiling
@@ -1505,31 +1512,41 @@ impl Staging {
         use std::sync::atomic::Ordering::Relaxed;
         let start = self.memory as u64;
         let mut there = 0;
+        let expected = self.expected.load(Relaxed);
         let got = with_read(size, |read| {
             let mut got = 0;
             for _ in 0..4 {
                 got = crate::host::read_there(self.memory, read) as u64;
                 there = mapped_bytes(self.memory, size);
-                if got >= there.max(self.expected.load(Relaxed)) {
+                if got >= there.max(expected) {
                     break;
                 }
                 crate::watch::change_over();
             }
-            if got != 0 {
+            if unlocked_read_complete(got, there, expected) {
                 last.convert(Some(digest(read)), || self.detile(read));
+            } else {
+                // A transiently incomplete kernel read must not become a
+                // valid staging image. Uploading the available pages with
+                // zeros for missing ones can blacken a bindless texture;
+                // picked-by-index textures may never receive another refresh.
+                last.incomplete = true;
+                last.hash = None;
+                last.asked = 0;
             }
             got
         });
         last.partial = Some(crate::frame::current());
         UNLOCKED[2].fetch_add(1, Relaxed);
-        if got < there.max(self.expected.load(Relaxed)) {
+        if !unlocked_read_complete(got, there, expected) {
             UNLOCKED[3].fetch_add(1, Relaxed);
             last.asked = 0;
             crate::descriptor::host::read_short(start);
+            0
         } else {
             crate::descriptor::host::read_all(start);
+            size
         }
-        size
     }
 
     /// `tiled`, read whole, was detiled: a texture of all its levels from
@@ -2202,7 +2219,16 @@ mod title_memory_tests {
 
 #[cfg(test)]
 mod detile_retry {
-    use super::{DetilePart, Last, detile_parts, digest};
+    use super::{DetilePart, Last, detile_parts, digest, unlocked_read_complete};
+
+    #[test]
+    fn incomplete_unlocked_reads_are_never_uploadable() {
+        assert!(unlocked_read_complete(4096, 4096, 2048));
+        assert!(unlocked_read_complete(8192, 4096, 8192));
+        assert!(!unlocked_read_complete(2048, 4096, 2048));
+        assert!(!unlocked_read_complete(2048, 2048, 4096));
+        assert!(!unlocked_read_complete(0, 0, 0));
+    }
     use jaxe_formats::texture::{Desc, Dimension, Error, Layout, Swizzle};
 
     fn layout() -> Layout {
