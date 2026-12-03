@@ -143,7 +143,7 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
     # compete with textures and render targets for a WDDM budget that commonly falls near
     # 6 GiB in-world. Keep title windows in shared memory and use the 8 GB policy's 512 KiB
     # minimum for promoting title buffers into local VRAM.
-    if ($hw.Gpu -match 'RX\\s*7600' -and $hw.VramGB -le 8) {
+    if ($hw.Gpu -match 'RX\s*7600' -and $hw.VramGB -le 8) {
         $e.JAXE_CARD_WINDOWS_MB = 0
         $e.JAXE_WINDOWS_BAR_MB = 0
         $e.JAXE_CARD_BUFFERS_MIN_KB = 512; $e.JAXE_CARD_BUFFERS_MB = 512
