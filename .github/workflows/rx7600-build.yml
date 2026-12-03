@@ -36,9 +36,12 @@ jobs:
           Copy-Item target/release/D3D12 dist/D3D12 -Recurse
           Copy-Item release/jaxe.ps1 dist/jaxe.ps1
           Copy-Item 'release/jaxe Launcher.cmd' 'dist/jaxe Launcher.cmd'
-          Get-ChildItem dist -File | Get-FileHash -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash)  $($_.Path | Split-Path -Leaf)" } |
-            Set-Content dist/SHA256SUMS.txt
+          $root = (Resolve-Path dist).Path
+          Get-ChildItem dist -File -Recurse | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object {
+              $relative = [IO.Path]::GetRelativePath($root, $_.Path)
+              "$($_.Hash)  $relative"
+            } | Set-Content dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: jaxe-rx7600-windows-x64
