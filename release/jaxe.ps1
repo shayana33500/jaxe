@@ -138,6 +138,17 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
                    $e.JAXE_CARD_ROOM_FOR_TARGETS_MB = 2048; $e.JAXE_SEGMENT_TIGHT = 85; $e.JAXE_WINDOW_BUDGET_MB = 96
                    $e.JAXE_CARD_WINDOWS_MB = 384; $e.JAXE_CARD_WINDOWS_PERCENT = 65 }
     }
+    # Dedicated RX 7600 8 GB profile. The generic Low tier overrides the 8 GB DXGI policy
+    # with 384 MiB of VRAM window copies and 1024 MiB of BAR-mapped windows. Those copies
+    # compete with textures and render targets for a WDDM budget that commonly falls near
+    # 6 GiB in-world. Keep title windows in shared memory and use the 8 GB policy's 512 KiB
+    # minimum for promoting title buffers into local VRAM.
+    if ($hw.Gpu -match 'RX\\s*7600' -and $hw.VramGB -le 8) {
+        $e.JAXE_CARD_WINDOWS_MB = 0
+        $e.JAXE_WINDOWS_BAR_MB = 0
+        $e.JAXE_CARD_BUFFERS_MIN_KB = 512
+    }
+
     # RAM: every PC gets the lean pools. The game's own memory is backed by a file on the SSD only on
     # PCs under 24 GB (less commit, at the cost of disk reads): on 32 GB it went out to disk and came
     # back while the world streamed in, frames of 200+ ms while moving.
