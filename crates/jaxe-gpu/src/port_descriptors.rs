@@ -545,7 +545,7 @@ unsafe fn copied(to: *mut u8, from: *const u8, n: usize, real: usize) -> *mut u8
                 }
             }
             if marked > 0 {
-                COPIES[1].fetch_add(marked, Relaxed);
+                COPIES[1].fetch_add(marked as u64, Relaxed);
             }
         }
     }
