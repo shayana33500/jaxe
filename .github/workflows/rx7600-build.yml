@@ -1,0 +1,44 @@
+name: RX 7600 Windows build
+
+on:
+  push:
+    branches: [rx7600-texture-integrity]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rx7600-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build JAXE for Windows x64
+        run: cargo build --release --locked -p jaxe
+      - name: Assemble RX 7600 test package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/jaxe.exe dist/jaxe.exe
+          Copy-Item release/jaxe.ps1 dist/jaxe.ps1
+          Copy-Item 'release/jaxe Launcher.cmd' 'dist/jaxe Launcher.cmd'
+          Get-ChildItem dist -File | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash)  $($_.Path | Split-Path -Leaf)" } |
+            Set-Content dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jaxe-rx7600-windows-x64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
