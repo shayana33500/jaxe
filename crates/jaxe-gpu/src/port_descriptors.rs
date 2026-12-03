@@ -529,22 +529,20 @@ unsafe fn copied(to: *mut u8, from: *const u8, n: usize, real: usize) -> *mut u8
             COPIES[0].fetch_add(1, Relaxed);
             let slots_ptr = MARKS.slots.load(Relaxed);
             let chunks_ptr = MARKS.chunks.load(Relaxed);
-            // Each slot whose first word now lies in the copy and is a view's.
-            let mut slot = (lo - start).div_ceil(32);
-            let mut marked = 0;
-            while start + slot * 32 + 4 <= hi {
-                let at = start + slot * 32;
-                // SAFETY: just written by the copy, inside the heap.
-                if unsafe { (at as *const u32).read_unaligned() } == crate::descriptor::VIEW_TAG {
-                    let s = slot as usize;
-                    // SAFETY: the maps are leaked, as long as the length says.
-                    unsafe {
-                        (*slots_ptr.add(s)).store(1, Release);
-                        (*chunks_ptr.add(s / CHUNK)).store(1, Release);
-                    }
-                    marked += 1;
+            // A copy may update only part of a 32-byte descriptor (and may
+            // not include its VIEW_TAG). Mark every record it overlaps; the
+            // heap synchronizer compares the complete record and ignores
+            // unchanged/non-view slots. Starting at floor(lo) is important:
+            // a copy can begin in the middle of a record.
+            let first = ((lo - start) / 32) as usize;
+            let end = ((hi - start).div_ceil(32)) as usize;
+            let marked = end.saturating_sub(first);
+            for s in first..end {
+                // SAFETY: the maps are leaked, as long as the length says.
+                unsafe {
+                    (*slots_ptr.add(s)).store(1, Release);
+                    (*chunks_ptr.add(s / CHUNK)).store(1, Release);
                 }
-                slot += 1;
             }
             if marked > 0 {
                 COPIES[1].fetch_add(marked, Relaxed);
@@ -552,6 +550,13 @@ unsafe fn copied(to: *mut u8, from: *const u8, n: usize, real: usize) -> *mut u8
         }
     }
     out
+}
+
+/// Slot indices overlapped by a non-empty byte range in the descriptor heap.
+fn overlapped_slots(start: u64, lo: u64, hi: u64) -> std::ops::Range<usize> {
+    let first = ((lo.saturating_sub(start)) / 32) as usize;
+    let end = ((hi.saturating_sub(start)).div_ceil(32)) as usize;
+    first..end
 }
 
 /// Our own calls' marks since the last line.
@@ -783,5 +788,25 @@ mod tests {
 
         let_go(start);
         WRITERS.lock().unwrap().clear();
+    }
+}
+
+
+#[cfg(test)]
+mod copy_mark_tests {
+    use super::overlapped_slots;
+
+    #[test]
+    fn copies_mark_every_overlapped_descriptor_even_without_its_tag() {
+        // A field update beginning after the tag still overlaps slot zero.
+        assert_eq!(overlapped_slots(0x1000, 0x1004, 0x1008), 0..1);
+        // A range spanning the tail of one record and the head of the next.
+        assert_eq!(overlapped_slots(0x1000, 0x101c, 0x1024), 0..2);
+        // An exactly aligned full record.
+        assert_eq!(overlapped_slots(0x1000, 0x1020, 0x1040), 1..2);
+        // A range ending exactly at a boundary does not include the next slot.
+        assert_eq!(overlapped_slots(0x1000, 0x1001, 0x1020), 0..1);
+        // Empty ranges mark nothing.
+        assert_eq!(overlapped_slots(0x1000, 0x1020, 0x1020), 1..1);
     }
 }
