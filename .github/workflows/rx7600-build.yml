@@ -24,6 +24,8 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      - name: Stage the pinned Microsoft D3D12 Agility runtime
+        run: cargo run --locked -p xtask -- agility --target-dir target
       - name: Build JAXE for Windows x64
         run: cargo build --release --locked -p jaxe
       - name: Assemble RX 7600 test package
