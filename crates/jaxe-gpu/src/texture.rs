@@ -1512,6 +1512,7 @@ impl Staging {
         use std::sync::atomic::Ordering::Relaxed;
         let start = self.memory as u64;
         let mut there = 0;
+        let expected = self.expected.load(Relaxed);
         let got = with_read(size, |read| {
             let mut got = 0;
             for _ in 0..4 {
@@ -1522,8 +1523,7 @@ impl Staging {
                 }
                 crate::watch::change_over();
             }
-            let required = there.max(self.expected.load(Relaxed));
-            if unlocked_read_complete(got, there, self.expected.load(Relaxed)) {
+            if unlocked_read_complete(got, there, expected) {
                 last.convert(Some(digest(read)), || self.detile(read));
             } else {
                 // A transiently incomplete kernel read must not become a
@@ -1538,7 +1538,7 @@ impl Staging {
         });
         last.partial = Some(crate::frame::current());
         UNLOCKED[2].fetch_add(1, Relaxed);
-        if !unlocked_read_complete(got, there, self.expected.load(Relaxed)) {
+        if !unlocked_read_complete(got, there, expected) {
             UNLOCKED[3].fetch_add(1, Relaxed);
             last.asked = 0;
             crate::descriptor::host::read_short(start);
