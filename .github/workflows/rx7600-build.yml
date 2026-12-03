@@ -33,6 +33,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/jaxe.exe dist/jaxe.exe
+          Copy-Item target/release/D3D12 dist/D3D12 -Recurse
           Copy-Item release/jaxe.ps1 dist/jaxe.ps1
           Copy-Item 'release/jaxe Launcher.cmd' 'dist/jaxe Launcher.cmd'
           Get-ChildItem dist -File | Get-FileHash -Algorithm SHA256 |
@@ -41,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: jaxe-rx7600-windows-x64
-          path: dist/*
+          path: dist/**
           if-no-files-found: error
           retention-days: 14
