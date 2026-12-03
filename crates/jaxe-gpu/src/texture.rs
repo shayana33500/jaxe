@@ -1518,7 +1518,7 @@ impl Staging {
             for _ in 0..4 {
                 got = crate::host::read_there(self.memory, read) as u64;
                 there = mapped_bytes(self.memory, size);
-                if got >= there.max(self.expected.load(Relaxed)) {
+                if got >= there.max(expected) {
                     break;
                 }
                 crate::watch::change_over();
