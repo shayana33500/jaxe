@@ -171,6 +171,16 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
         # before a stale view can leave a sampled surface black.
         $e.JAXE_PORT_DESCRIPTORS_EVERY = 1
         $e.JAXE_PORT_DESCRIPTORS_CHECK = 64
+        # The title can populate placed texture memory after its first view was
+        # uploaded, with no descriptor write. Check that memory over ~62 frames
+        # instead of the default ~576, so streamed surfaces do not stay black
+        # until a later revisit. Each look is still time-budgeted by the pass.
+        $e.JAXE_HEAP_RECHECK_FAST = 1
+        # The ambient stand-in fills indirect light when the title's RT probes
+        # have no rays. Use its full estimate indoors, while clamping volumetric
+        # air scattering more tightly to reduce the bright dusty/veiled shafts.
+        $e.JAXE_AMBIENT = 1.0
+        $e.JAXE_AMBIENT_AIR = 0.5
     }
 
     # RAM: every PC gets the lean pools. The game's own memory is backed by a file on the SSD only on
