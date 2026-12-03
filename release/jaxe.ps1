@@ -153,9 +153,15 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
         # than the generic Low tier's 40% which churns the streamed working set.
         $e.Remove('JAXE_TEXTURE_MAX')
         $e.Remove('JAXE_TEXTURE_KEEP_PERCENT')
-        # Allocate only the mip levels actually resident in title memory.
-        # The engine checks D3D12 tiled-resource tier before enabling this.
-        $e.JAXE_LEVELS_ON_DEMAND = 1
+        # Keep the conventional fully-backed texture path on RX 7600 for now.
+        # The on-demand tiled-mip path can leave whole surfaces black if a held
+        # level is not allocated/uploaded correctly. Prefer complete textures
+        # until this path has a dedicated regression test on RDNA3.
+        $e.JAXE_LEVELS_ON_DEMAND = 0
+        # A non-blocking refresh must never upload an empty first-fill staging
+        # buffer while the title remaps memory. texture.rs rejects incomplete
+        # reads when this is enabled.
+        $e.JAXE_TEXTURE_FILL = 1
     }
 
     # RAM: every PC gets the lean pools. The game's own memory is backed by a file on the SSD only on
