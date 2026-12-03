@@ -162,6 +162,15 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
         # buffer while the title remaps memory. texture.rs rejects incomplete
         # reads when this is enabled.
         $e.JAXE_TEXTURE_FILL = 1
+        # The title's six patched descriptor stores do not cover every writer:
+        # the RX 7600 play log still found ~250 new view records per frame on
+        # pages the hooks missed. Ask the write-watch every frame and inspect
+        # enough dirty pages to keep up with the observed ~36 pages/frame,
+        # rather than waiting 8 frames and scanning only 16 pages each frame.
+        # This keeps the fast slot marks, but makes the write-watch authoritative
+        # before a stale view can leave a sampled surface black.
+        $e.JAXE_PORT_DESCRIPTORS_EVERY = 1
+        $e.JAXE_PORT_DESCRIPTORS_CHECK = 64
     }
 
     # RAM: every PC gets the lean pools. The game's own memory is backed by a file on the SSD only on
