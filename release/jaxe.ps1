@@ -147,6 +147,15 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
         $e.JAXE_CARD_WINDOWS_MB = 0
         $e.JAXE_WINDOWS_BAR_MB = 0
         $e.JAXE_CARD_BUFFERS_MIN_KB = 512; $e.JAXE_CARD_BUFFERS_MB = 512
+        # Do not permanently discard large mips on an 8 GB card. The engine's
+        # dynamic cap only skips them once live VRAM pressure reaches 95/98%.
+        # Keep the DXGI-derived 8 GB texture retention watermark (68%), rather
+        # than the generic Low tier's 40% which churns the streamed working set.
+        $e.Remove('JAXE_TEXTURE_MAX')
+        $e.Remove('JAXE_TEXTURE_KEEP_PERCENT')
+        # Allocate only the mip levels actually resident in title memory.
+        # The engine checks D3D12 tiled-resource tier before enabling this.
+        $e.JAXE_LEVELS_ON_DEMAND = 1
     }
 
     # RAM: every PC gets the lean pools. The game's own memory is backed by a file on the SSD only on
@@ -261,7 +270,13 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
     # Performance mode: less memory (RAM, VRAM, shared GPU memory) and steadier frames for some picture:
     # smaller textures, native output instead of FSR to 4K, tight pools.
     if ($s.Performance -eq 'On') {
-        $e.JAXE_TEXTURE_MAX = 512; $e.JAXE_FSR_4K = '0'
+        if ($hw.Gpu -match 'RX\s*7600' -and $hw.VramGB -le 8) {
+            # RX 7600 uses the live-budget texture cap above, not a permanent 512px cap.
+            $e.Remove('JAXE_TEXTURE_MAX')
+        } else {
+            $e.JAXE_TEXTURE_MAX = 512
+        }
+        $e.JAXE_FSR_4K = '0'
         $e.JAXE_STAGING_MAX_MB = 96
         $e.JAXE_READ_KEEP_MB = 8
         # On Series X the PC upscaler only runs as FSR to 4K, so with it off there is no FSR and no frame gen.
