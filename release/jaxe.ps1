@@ -146,7 +146,7 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
     if ($hw.Gpu -match 'RX\\s*7600' -and $hw.VramGB -le 8) {
         $e.JAXE_CARD_WINDOWS_MB = 0
         $e.JAXE_WINDOWS_BAR_MB = 0
-        $e.JAXE_CARD_BUFFERS_MIN_KB = 512
+        $e.JAXE_CARD_BUFFERS_MIN_KB = 512; $e.JAXE_CARD_BUFFERS_MB = 512
     }
 
     # RAM: every PC gets the lean pools. The game's own memory is backed by a file on the SSD only on
